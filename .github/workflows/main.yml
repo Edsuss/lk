@@ -1,0 +1,64 @@
+name: Gerar APK Caveira X
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Encontrar pasta do projeto
+        id: project
+        shell: bash
+        run: |
+          if [ -f package.json ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [ -f caveira-x-android/package.json ]; then
+            echo "dir=caveira-x-android" >> "$GITHUB_OUTPUT"
+          else
+            echo "Não encontrei package.json na raiz nem em caveira-x-android/"
+            find . -maxdepth 3 -name package.json -not -path '*/node_modules/*'
+            exit 1
+          fi
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependências
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: npm install
+
+      - name: Preparar projeto Android
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          npx cap add android
+          node preparar.js
+          npx cap sync android
+
+      - name: Compilar APK
+        working-directory: ${{ steps.project.outputs.dir }}/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Caveira-X-APK
+          path: ${{ steps.project.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
